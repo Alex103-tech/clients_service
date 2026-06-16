@@ -1,0 +1,111 @@
+// models/paymentModel.js
+const db = require("../services/db");
+
+const Payment = {
+  async create(paymentData) {
+    const sql = `
+      INSERT INTO paiement (
+        client_id,
+        event_id,
+        stripe_session_id,
+        stripe_payment_intent_id,
+        montant,
+        devise,
+        statut,
+        payment_method_type,
+        customer_email,
+        description
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `;
+
+    const values = [
+      paymentData.client_id,
+      paymentData.event_id,
+      paymentData.stripe_session_id,
+      paymentData.stripe_payment_intent_id,
+      paymentData.montant,
+      paymentData.devise,
+      paymentData.statut,
+      paymentData.payment_method_type,
+      paymentData.customer_email,
+      paymentData.description,
+    ];
+
+    const [result] = await db.query(sql, values);
+    return result;
+  },
+
+  async findBySessionId(sessionId) {
+    const sql = `SELECT * FROM paiement WHERE stripe_session_id = ? LIMIT 1`;
+    const [rows] = await db.query(sql, [sessionId]);
+    return rows;
+  },
+
+  async updateStatusBySessionId(sessionId, statut) {
+    const sql = `
+      UPDATE paiement
+      SET statut = ?, updated_at = CURRENT_TIMESTAMP
+      WHERE stripe_session_id = ?
+    `;
+    const [result] = await db.query(sql, [statut, sessionId]);
+    return result;
+  },
+
+  async getAll() {
+    const sql = `
+      SELECT 
+        p.*,
+        c.nom AS client_nom,
+        c.mail AS client_mail,
+        e.title AS event_title,
+        e.date_event,
+        e.time_event,
+        e.location
+      FROM paiement p
+      LEFT JOIN client c ON p.client_id = c.Id
+      LEFT JOIN event e ON p.event_id = e.id
+      ORDER BY p.created_at DESC
+    `;
+    const [rows] = await db.query(sql);
+    return rows;
+  },
+
+  async getById(id) {
+    const sql = `
+      SELECT 
+        p.*,
+        c.nom AS client_nom,
+        c.mail AS client_mail,
+        e.title AS event_title,
+        e.date_event,
+        e.time_event,
+        e.location
+      FROM paiement p
+      LEFT JOIN client c ON p.client_id = c.Id
+      LEFT JOIN event e ON p.event_id = e.id
+      WHERE p.id = ?
+      LIMIT 1
+    `;
+    const [rows] = await db.query(sql, [id]);
+    return rows;
+  },
+
+  async getByClientId(clientId) {
+    const sql = `
+      SELECT 
+        p.*,
+        e.title AS event_title,
+        e.date_event,
+        e.time_event,
+        e.location
+      FROM paiement p
+      LEFT JOIN event e ON p.event_id = e.id
+      WHERE p.client_id = ?
+      ORDER BY p.created_at DESC
+    `;
+    const [rows] = await db.query(sql, [clientId]);
+    return rows;
+  },
+};
+
+module.exports = Payment;
