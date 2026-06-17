@@ -158,31 +158,58 @@ exports.login = (req, res) => {
     assertJwtSecret();
 
     const { mail, password } = req.body;
+
     if (!mail || !password) {
       return res.status(400).json({ error: "Mail et mot de passe requis" });
     }
 
     AuthModel.findByEmail(mail, async (err, results) => {
       if (err) return res.status(500).json({ error: err.message });
-      if (!results.length) return res.status(401).json({ message: "Mail invalide" });
+
+      if (!results.length) {
+        return res.status(401).json({ message: "Mail invalide" });
+      }
 
       const user = results[0];
 
       if (!user.verified) {
-        return res.status(401).json({ error: "Veuillez d'abord vérifier votre compte." });
+        return res.status(401).json({
+          error: "Veuillez d'abord vérifier votre compte.",
+        });
       }
 
       const isMatch = await bcrypt.compare(password, user.password);
-      if (!isMatch) return res.status(401).json({ message: "Mot de passe invalide" });
 
-      const token = jwt.sign({ userId: user.id, mail: user.mail }, SECRET, {
-        expiresIn: "7d",
-      });
+      if (!isMatch) {
+        return res.status(401).json({
+          message: "Mot de passe invalide",
+        });
+      }
+
+      // ✅ IMPORTANT : ta colonne MySQL s'appelle Id, pas id
+      const clientId = user.Id || user.id;
+
+      if (!clientId) {
+        return res.status(500).json({
+          error: "ID utilisateur introuvable dans la base de données.",
+        });
+      }
+
+      const token = jwt.sign(
+        {
+          userId: clientId,
+          mail: user.mail,
+        },
+        SECRET,
+        {
+          expiresIn: "7d",
+        }
+      );
 
       return res.json({
         token,
         user: {
-          id: user.id,
+          id: clientId,
           nom: user.nom,
           mail: user.mail,
           Adresse: user.Adresse,
@@ -190,6 +217,12 @@ exports.login = (req, res) => {
           numero_telephone: user.numero_telephone,
           latitude: user.latitude,
           longitude: user.longitude,
+
+          // ✅ utile pour afficher le plan actuel plus tard
+          subscription_plan: user.subscription_plan || "free",
+          subscription_status: user.subscription_status || "free",
+          stripe_customer_id: user.stripe_customer_id || null,
+          stripe_subscription_id: user.stripe_subscription_id || null,
         },
       });
     });
