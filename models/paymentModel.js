@@ -9,26 +9,34 @@ const Payment = {
         event_id,
         stripe_session_id,
         stripe_payment_intent_id,
+        stripe_subscription_id,
         montant,
         devise,
         statut,
         payment_method_type,
         customer_email,
-        description
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        description,
+        type_paiement,
+        plan_code,
+        abonnement_status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `;
 
     const values = [
-      paymentData.client_id,
-      paymentData.event_id,
-      paymentData.stripe_session_id,
-      paymentData.stripe_payment_intent_id,
-      paymentData.montant,
-      paymentData.devise,
-      paymentData.statut,
-      paymentData.payment_method_type,
-      paymentData.customer_email,
-      paymentData.description,
+      paymentData.client_id || null,
+      paymentData.event_id || null,
+      paymentData.stripe_session_id || null,
+      paymentData.stripe_payment_intent_id || null,
+      paymentData.stripe_subscription_id || null,
+      paymentData.montant || 0,
+      paymentData.devise || "eur",
+      paymentData.statut || "pending",
+      paymentData.payment_method_type || null,
+      paymentData.customer_email || null,
+      paymentData.description || null,
+      paymentData.type_paiement || "event_ticket",
+      paymentData.plan_code || null,
+      paymentData.abonnement_status || null,
     ];
 
     const [result] = await db.query(sql, values);
@@ -48,6 +56,66 @@ const Payment = {
       WHERE stripe_session_id = ?
     `;
     const [result] = await db.query(sql, [statut, sessionId]);
+    return result;
+  },
+
+  async updateClientSubscription({
+    clientId,
+    planCode,
+    subscriptionStatus,
+    stripeCustomerId,
+    stripeSubscriptionId,
+  }) {
+    const sql = `
+      UPDATE client
+      SET 
+        subscription_plan = ?,
+        subscription_status = ?,
+        stripe_customer_id = ?,
+        stripe_subscription_id = ?
+      WHERE Id = ?
+    `;
+
+    const [result] = await db.query(sql, [
+      planCode,
+      subscriptionStatus,
+      stripeCustomerId,
+      stripeSubscriptionId,
+      clientId,
+    ]);
+
+    return result;
+  },
+
+  async cancelClientSubscriptionByStripeSubscriptionId(stripeSubscriptionId) {
+    const sql = `
+      UPDATE client
+      SET 
+        subscription_status = 'canceled',
+        subscription_plan = 'free'
+      WHERE stripe_subscription_id = ?
+    `;
+
+    const [result] = await db.query(sql, [stripeSubscriptionId]);
+    return result;
+  },
+
+  async updateSubscriptionPaymentStatus(stripeSubscriptionId, status) {
+    const sql = `
+      UPDATE paiement
+      SET 
+        abonnement_status = ?,
+        statut = ?,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE stripe_subscription_id = ?
+    `;
+
+    const [result] = await db.query(sql, [
+      status,
+      status === "active" ? "paid" : status,
+      stripeSubscriptionId,
+    ]);
+
     return result;
   },
 

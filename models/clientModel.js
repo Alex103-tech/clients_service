@@ -1,6 +1,4 @@
-// models/clientModel.js
 const pool = require("../services/db");
-
 const ClientModel = {
   getAll: (callback) => {
     pool
@@ -17,7 +15,6 @@ const ClientModel = {
   },
 
   create: (data, callback) => {
-    // data = {nom, mail, numero_telephone, password, ...}
     pool
       .query("INSERT INTO client SET ?", [data])
       .then(([result]) => callback(null, result))
