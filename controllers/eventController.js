@@ -17,10 +17,26 @@ const toNumberOrNull = (v) => {
   return Number.isFinite(n) ? n : null;
 };
 
+const toBooleanInt = (v) => {
+  if (v === true) return 1;
+  if (v === false) return 0;
+
+  if (typeof v === "number") {
+    return v === 1 ? 1 : 0;
+  }
+
+  if (typeof v === "string") {
+    const s = v.trim().toLowerCase();
+    if (s === "true" || s === "1" || s === "yes" || s === "oui") return 1;
+    if (s === "false" || s === "0" || s === "no" || s === "non") return 0;
+  }
+
+  return 0;
+};
+
 const normalizeEventPayload = (body) => {
   const data = { ...body };
 
-  // Strings / nullable strings
   data.title = emptyToNull(data.title);
   data.description = emptyToNull(data.description);
   data.location = emptyToNull(data.location);
@@ -28,13 +44,13 @@ const normalizeEventPayload = (body) => {
   data.ticket_url = emptyToNull(data.ticket_url);
   data.event_type = emptyToNull(data.event_type);
 
-  // Date & time (si vide -> null)
   data.date_event = emptyToNull(data.date_event);
   data.time_event = emptyToNull(data.time_event);
 
-  // Doubles ("" -> null / "43.6" -> 43.6)
   data.latitude = toNumberOrNull(data.latitude);
   data.longitude = toNumberOrNull(data.longitude);
+
+  data.is_popular = toBooleanInt(data.is_popular);
 
   return data;
 };
@@ -47,7 +63,27 @@ exports.getAllEvents = (req, res) => {
     if (err) return res.status(500).json({ error: err.message });
 
     res.setHeader("Access-Control-Expose-Headers", "Content-Range");
-    res.setHeader("Content-Range", `events 0-${results.length}/${results.length}`);
+    res.setHeader(
+      "Content-Range",
+      `events 0-${results.length}/${results.length}`
+    );
+
+    res.status(200).json(results);
+  });
+};
+
+// ----------------------------------------
+// GET /api/events/popular
+// ----------------------------------------
+exports.getPopularEvents = (req, res) => {
+  EventModel.getPopular((err, results) => {
+    if (err) return res.status(500).json({ error: err.message });
+
+    res.setHeader("Access-Control-Expose-Headers", "Content-Range");
+    res.setHeader(
+      "Content-Range",
+      `events 0-${results.length}/${results.length}`
+    );
 
     res.status(200).json(results);
   });
@@ -61,7 +97,12 @@ exports.getEventById = (req, res) => {
 
   EventModel.getById(id, (err, results) => {
     if (err) return res.status(500).json({ error: err.message });
-    if (!results.length) return res.status(404).json({ message: "Événement non trouvé" });
+
+    if (!results.length) {
+      return res.status(404).json({
+        message: "Événement non trouvé",
+      });
+    }
 
     res.status(200).json(results[0]);
   });
@@ -74,21 +115,18 @@ exports.createEvent = async (req, res) => {
   try {
     const data = normalizeEventPayload(req.body);
 
-    // image Cloudinary (multer-storage-cloudinary)
     if (req.file) {
       data.image_url = req.file.path || req.file.secure_url || null;
     } else {
       data.image_url = emptyToNull(data.image_url);
     }
 
-    // Validation minimale (car en DB : NOT NULL sur title/date/time/location)
     if (!data.title || !data.date_event || !data.time_event || !data.location) {
       return res.status(400).json({
         error: "Champs obligatoires: title, date_event, time_event, location",
       });
     }
 
-    // Géocodage seulement si coords pas fournies
     if (data.latitude == null || data.longitude == null) {
       const location = data.location || "";
       const city = data.city || "";
@@ -96,6 +134,7 @@ exports.createEvent = async (req, res) => {
 
       try {
         const coords = await geocodeAdresse(adresseComplete);
+
         if (coords) {
           data.latitude = coords.latitude ?? data.latitude;
           data.longitude = coords.longitude ?? data.longitude;
@@ -114,11 +153,14 @@ exports.createEvent = async (req, res) => {
         image_url: data.image_url || null,
         latitude: data.latitude ?? null,
         longitude: data.longitude ?? null,
+        is_popular: data.is_popular,
       });
     });
   } catch (err) {
     console.error("Erreur création event:", err);
-    res.status(500).json({ error: "Erreur interne lors de la création" });
+    res.status(500).json({
+      error: "Erreur interne lors de la création",
+    });
   }
 };
 
@@ -130,21 +172,23 @@ exports.updateEvent = async (req, res) => {
     const { id } = req.params;
     const data = normalizeEventPayload(req.body);
 
-    // image Cloudinary
     if (req.file) {
       data.image_url = req.file.path || req.file.secure_url || null;
     } else {
       data.image_url = emptyToNull(data.image_url);
     }
 
-    // Regéocoder seulement si location/city changent ET coords absentes
-    if ((data.location || data.city) && (data.latitude == null || data.longitude == null)) {
+    if (
+      (data.location || data.city) &&
+      (data.latitude == null || data.longitude == null)
+    ) {
       const location = data.location || "";
       const city = data.city || "";
       const adresseComplete = `${location}, ${city}, France`;
 
       try {
         const coords = await geocodeAdresse(adresseComplete);
+
         if (coords) {
           data.latitude = coords.latitude ?? data.latitude;
           data.longitude = coords.longitude ?? data.longitude;
@@ -156,18 +200,27 @@ exports.updateEvent = async (req, res) => {
 
     EventModel.update(id, data, (err, result) => {
       if (err) return res.status(500).json({ error: err.message });
-      if (result.affectedRows === 0) return res.status(404).json({ message: "Événement non trouvé" });
+
+      if (result.affectedRows === 0) {
+        return res.status(404).json({
+          message: "Événement non trouvé",
+        });
+      }
 
       res.json({
         message: "Événement mis à jour avec succès",
         image_url: data.image_url || null,
         latitude: data.latitude ?? null,
         longitude: data.longitude ?? null,
+        is_popular: data.is_popular,
       });
     });
   } catch (err) {
     console.error("Erreur update event:", err);
-    res.status(500).json({ error: "Erreur interne lors de la mise à jour" });
+
+    res.status(500).json({
+      error: "Erreur interne lors de la mise à jour",
+    });
   }
 };
 
@@ -179,9 +232,16 @@ exports.deleteEvent = (req, res) => {
 
   EventModel.delete(id, (err, result) => {
     if (err) return res.status(500).json({ error: err.message });
-    if (result.affectedRows === 0) return res.status(404).json({ message: "Événement non trouvé" });
 
-    res.json({ message: "Événement supprimé avec succès" });
+    if (result.affectedRows === 0) {
+      return res.status(404).json({
+        message: "Événement non trouvé",
+      });
+    }
+
+    res.json({
+      message: "Événement supprimé avec succès",
+    });
   });
 };
 
@@ -198,14 +258,14 @@ exports.getNearbyEventsForUser = (req, res) => {
   const radiusKm = Number(radiusKmRaw);
   const maxRadiusKm = Number.isFinite(radiusKm) ? radiusKm : 25;
 
-  // override coords si fournis
   const qLat = req.query?.lat;
   const qLng = req.query?.lng;
 
   const overrideLat = qLat != null ? Number(qLat) : null;
   const overrideLng = qLng != null ? Number(qLng) : null;
 
-  const hasOverride = Number.isFinite(overrideLat) && Number.isFinite(overrideLng);
+  const hasOverride =
+    Number.isFinite(overrideLat) && Number.isFinite(overrideLng);
 
   if (!mail || mail.trim() === "") {
     return res.status(400).json({
@@ -219,7 +279,7 @@ exports.getNearbyEventsForUser = (req, res) => {
       SELECT
         id, title, description, date_event, time_event,
         location, city, image_url, ticket_url, event_type,
-        latitude, longitude,
+        is_popular, latitude, longitude,
         (6371 * acos(
           cos(radians(?)) * cos(radians(latitude)) *
           cos(radians(longitude) - radians(?)) +
@@ -232,22 +292,32 @@ exports.getNearbyEventsForUser = (req, res) => {
       LIMIT 10;
     `;
 
-    const [rows] = await pool.query(sql, [latitude, longitude, latitude, maxRadiusKm]);
+    const [rows] = await pool.query(sql, [
+      latitude,
+      longitude,
+      latitude,
+      maxRadiusKm,
+    ]);
+
     return rows;
   };
 
-  // Si override => pas besoin DB user
   if (hasOverride) {
     computeNearby(overrideLat, overrideLng)
       .then((rows) => res.json(rows))
       .catch((err) => res.status(500).json({ error: err.message }));
+
     return;
   }
 
-  // Fallback: coords du user en DB
   AuthModel.findByEmail(mail, async (err, users) => {
     if (err) return res.status(500).json({ error: err.message });
-    if (!users.length) return res.status(404).json({ error: "Utilisateur introuvable" });
+
+    if (!users.length) {
+      return res.status(404).json({
+        error: "Utilisateur introuvable",
+      });
+    }
 
     const user = users[0];
     const latitude = Number(user.latitude);
@@ -293,7 +363,7 @@ exports.getNearbyEventsByCoords = async (req, res) => {
     SELECT 
       id, title, description, date_event, time_event,
       location, city, image_url, ticket_url, event_type,
-      latitude, longitude,
+      is_popular, latitude, longitude,
       (6371 * acos(
         cos(radians(?)) * cos(radians(latitude)) *
         cos(radians(longitude) - radians(?)) +
@@ -307,16 +377,23 @@ exports.getNearbyEventsByCoords = async (req, res) => {
   `;
 
   try {
-    const [rows] = await pool.query(sql, [latitude, longitude, latitude, maxRadiusKm]);
+    const [rows] = await pool.query(sql, [
+      latitude,
+      longitude,
+      latitude,
+      maxRadiusKm,
+    ]);
+
     return res.json(rows);
   } catch (err) {
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({
+      error: err.message,
+    });
   }
 };
 
 // ----------------------------------------
 // GET /api/events/updates?since=ISO_DATE&limit=50
-// -> sert au badge "nouveaux events"
 // ----------------------------------------
 exports.getNewEventsSince = async (req, res) => {
   const sinceRaw = req.query?.since;
@@ -324,18 +401,23 @@ exports.getNewEventsSince = async (req, res) => {
   const limit = Math.min(Number(limitRaw) || 50, 200);
 
   if (!sinceRaw) {
-    return res.status(400).json({ error: "Paramètre since requis" });
+    return res.status(400).json({
+      error: "Paramètre since requis",
+    });
   }
 
   const since = new Date(sinceRaw);
+
   if (isNaN(since.getTime())) {
-    return res.status(400).json({ error: "since invalide (ISO date attendu)" });
+    return res.status(400).json({
+      error: "since invalide (ISO date attendu)",
+    });
   }
 
   const sql = `
     SELECT id, title, description, date_event, time_event,
            location, city, image_url, ticket_url, event_type,
-           latitude, longitude, created_at
+           is_popular, latitude, longitude, created_at
     FROM event
     WHERE created_at > ?
     ORDER BY created_at DESC
@@ -344,8 +426,11 @@ exports.getNewEventsSince = async (req, res) => {
 
   try {
     const [rows] = await pool.query(sql, [since, limit]);
+
     return res.json(rows);
   } catch (err) {
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({
+      error: err.message,
+    });
   }
 };

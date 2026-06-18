@@ -9,6 +9,19 @@ const EventModel = {
       .catch((err) => callback(err));
   },
 
+  getPopular: (callback) => {
+    pool
+      .query(`
+        SELECT *
+        FROM event
+        WHERE is_popular = 1
+        ORDER BY date_event ASC
+        LIMIT 10
+      `)
+      .then(([rows]) => callback(null, rows))
+      .catch((err) => callback(err));
+  },
+
   getById: (id, callback) => {
     pool
       .query("SELECT * FROM event WHERE id = ?", [id])
@@ -27,17 +40,27 @@ const EventModel = {
       image_url,
       ticket_url,
       event_type,
+      is_popular,
       latitude,
       longitude,
     } = data;
 
     const sql = `
       INSERT INTO event (
-        title, description, date_event, time_event,
-        location, city, image_url, ticket_url, event_type,
-        latitude, longitude
+        title,
+        description,
+        date_event,
+        time_event,
+        location,
+        city,
+        image_url,
+        ticket_url,
+        event_type,
+        is_popular,
+        latitude,
+        longitude
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `;
 
     pool
@@ -51,6 +74,7 @@ const EventModel = {
         image_url || null,
         ticket_url || null,
         event_type || null,
+        is_popular ? 1 : 0,
         latitude || null,
         longitude || null,
       ])
@@ -69,6 +93,7 @@ const EventModel = {
       image_url,
       ticket_url,
       event_type,
+      is_popular,
       latitude,
       longitude,
     } = data;
@@ -85,6 +110,7 @@ const EventModel = {
         image_url = ?,
         ticket_url = ?,
         event_type = ?,
+        is_popular = ?,
         latitude = ?,
         longitude = ?
       WHERE id = ?
@@ -101,6 +127,7 @@ const EventModel = {
         image_url || null,
         ticket_url || null,
         event_type || null,
+        is_popular ? 1 : 0,
         latitude || null,
         longitude || null,
         id,
