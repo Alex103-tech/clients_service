@@ -13,6 +13,7 @@ const eventRoutes = require("./routes/eventRoutes");
 const contactRoutes = require("./routes/contactRoutes");
 const paymentRoutes = require("./routes/paymentRoutes");
 const paymentController = require("./controllers/paymentController");
+const mapRoutes = require("./routes/mapRoutes");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -53,6 +54,7 @@ app.use("/api/clients", clientRoutes);
 app.use("/api/events", eventRoutes);
 app.use("/api/contact", contactRoutes);
 app.use("/api/payments", paymentRoutes);
+app.use("/api/maps", mapRoutes);
 
 app.listen(PORT, "0.0.0.0", () => {
   console.log(`Serveur démarré sur http://0.0.0.0:${PORT}`);
